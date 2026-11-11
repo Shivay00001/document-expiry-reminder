@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Expiry Reminder — VisionQuantech</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#111;line-height:1.5}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin-top:28px}
+p.sub{color:#555;margin:0 0 20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;padding:9px 10px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+textarea{min-height:64px}small{color:#666;font-weight:400}
+button{padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#eee;color:#111}
+#status{color:#555;margin-top:10px}
+.card{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin:14px 0}
+.err{color:#b00020;white-space:pre-wrap}.note{color:#555;font-size:14px}
+.saved{border-top:1px solid #ddd;margin-top:24px;padding-top:8px}
+.saved li{margin:6px 0}
+.exp{color:#b00020;font-weight:700}.warn{color:#8a5a00;font-weight:700}
+table{border-collapse:collapse;width:100%;margin-top:10px}
+th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;font-size:14px}
+</style>
+</head>
+<body>
+<h1>Document Expiry Reminder</h1>
+<p class="sub">Track licences, certificates and policies with their expiry dates. Buckets: expired, expiring within 7 / 30 / 90 days, or OK. Days-left is counted from today (or the reference date you set). Documents are kept in your browser until you save a summary.</p>
+<form id="f" onsubmit="addDoc();return false;">
+<label>Document name * <input type="text" id="dname" placeholder="Shop Licence"></label>
+<label>Type <input type="text" id="dtype" placeholder="Licence"></label>
+<label>Owner <input type="text" id="downer" placeholder="Shivay"></label>
+<label>Expiry date * <input type="date" id="dexpiry"></label>
+<button type="submit">Add document</button>
+<button type="button" class="secondary" onclick="clearDocs()">Clear all documents</button>
+</form>
+<p id="status"></p>
+<h2>Documents (<span id="count">0</span>)</h2>
+<ul id="doclist"><li>No documents yet.</li></ul>
+<label>Reference date (defaults to today) <input type="date" id="refdate" onchange="calc()"></label>
+<button type="button" onclick="calc()">Check expiries</button>
+<button type="button" class="secondary" id="savebtn" style="display:none" onclick="save()">Save summary</button>
+<div id="out"></div>
+<div class="saved"><h2>Saved summaries</h2><ul id="saved"></ul></div>
+<script>
+let docs=[];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function addDoc(){
+  const name=document.getElementById('dname').value.trim();
+  const type=document.getElementById('dtype').value.trim()||'Other';
+  const owner=document.getElementById('downer').value.trim();
+  const expiry_date=document.getElementById('dexpiry').value;
+  if(!name||!expiry_date){document.getElementById('status').textContent='Enter a document name and expiry date.';return;}
+  docs.push({name,type,owner,expiry_date});
+  renderList();calc();
+}
+function renderList(){
+  document.getElementById('count').textContent=docs.length;
+  document.getElementById('doclist').innerHTML=docs.map((d,i)=>'<li>'+esc(d.name)+' ('+esc(d.type)+', '+esc(d.owner)+') — expires '+esc(d.expiry_date)+' <button onclick="delDoc('+i+')">Remove</button></li>').join('')||'<li>No documents yet.</li>';
+}
+function delDoc(i){docs.splice(i,1);renderList();calc();}
+function clearDocs(){docs=[];renderList();calc();}
+function render(r){
+  const c=r.counts;
+  let h='<div class="card"><h2>'+esc(r.title)+'</h2><p>Reference date: <b>'+esc(r.reference_date)+'</b></p><p>Expired: <b class="exp">'+c.expired+'</b> &nbsp; Within 7 days: <b class="warn">'+c.within_7_days+'</b> &nbsp; Within 30 days: <b>'+c.within_30_days+'</b> &nbsp; Within 90 days: <b>'+c.within_90_days+'</b> &nbsp; OK: <b>'+c.ok+'</b></p>';
+  h+='<table><tr><th>Document</th><th>Type</th><th>Owner</th><th>Expiry</th><th>Days left</th><th>Status</th></tr>'+r.documents.map(d=>'<tr><td>'+esc(d.name)+'</td><td>'+esc(d.type)+'</td><td>'+esc(d.owner)+'</td><td>'+esc(d.expiry_date)+'</td><td>'+d.days_left+'</td><td class="'+(d.bucket==='expired'?'exp':(d.bucket==='within_7_days'?'warn':''))+'">'+esc(d.bucket.replace(/_/g,' '))+'</td></tr>').join('')+'</table>';
+  h+='<p class="note">'+r.footnotes.map(esc).join('<br>')+'</p></div>';
+  return h;
+}
+async function calc(){
+  const ref=document.getElementById('refdate').value;
+  const body={documents:docs};
+  if(ref)body.reference_date=ref;
+  const r=await fetch('/api/calc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();
+  const out=document.getElementById('out');
+  if(!r.ok){out.innerHTML='<p class="err">'+esc(j.error||'error')+'</p>';return;}
+  window._last=j.result;
+  out.innerHTML=render(j.result);
+  document.getElementById('savebtn').style.display='';
+}
+async function save(){
+  const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window._last})});
+  const j=await r.json();
+  document.getElementById('status').textContent=r.ok?('Saved — id '+j.id):('Save failed: '+(j.error||'error'));
+  list();
+}
+async function list(){
+  const r=await fetch('/api/items');const j=await r.json();
+  document.getElementById('saved').innerHTML=j.items.map(e=>'<li>'+esc(e.title)+' <button onclick="delid(\''+e.id+'\')">Delete</button> <a href="/api/export/'+e.id+'?fmt=md">md</a> <a href="/api/export/'+e.id+'?fmt=txt">txt</a> <a href="/api/export/'+e.id+'?fmt=json">json</a></li>').join('')||'<li>No saved summaries yet.</li>';
+}
+async function delid(id){
+  await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  list();
+}
+list();
+</script>
+</body>
+</html>
