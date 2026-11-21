@@ -1,5 +1,7 @@
 # Document Expiry Reminder
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Track documents (name, type, expiry date, owner) and see them bucketed against a reference date (defaults to today): expired, expiring within 7 / 30 / 90 days, or OK.
 
 ## Run
